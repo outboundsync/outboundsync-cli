@@ -62,6 +62,16 @@ describe('publish workflow', () => {
 		}
 	});
 
+	it('lets a failed build job be re-run without an artifact name clash', () => {
+		const uploads = workflow
+			.split(/\n(?=\s+- name:)/)
+			.filter((step) => step.includes('actions/upload-artifact@'));
+		assert.ok(uploads.length > 0, 'publish.yml no longer uploads an artifact; update this test');
+		for (const step of uploads) {
+			assert.match(step, /^\s+overwrite:\s*true\s*$/m, 'upload-artifact v4 rejects a name already used in the run');
+		}
+	});
+
 	it('pins npm to an exact version', () => {
 		const pinned = /^\s+NPM_VERSION:\s*["']?([^"'\s]+)["']?\s*$/m.exec(workflow)?.[1];
 		const installs = [...workflow.matchAll(/npm install -g "?npm@([^"\s]+)"?/g)].map((m) => m[1]);
