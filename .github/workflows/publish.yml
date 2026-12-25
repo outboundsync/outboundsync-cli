@@ -134,6 +134,8 @@ jobs:
           path: ${{ runner.temp }}/release/
           retention-days: 1
           if-no-files-found: error
+          # Re-running a failed build in the same run uploads this name again.
+          overwrite: true
 
       - name: Test
         if: steps.result.outputs.publish == 'true'
