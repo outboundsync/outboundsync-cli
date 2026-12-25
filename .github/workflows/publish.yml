@@ -7,15 +7,23 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Nothing by default; the publish job asks for exactly what it uses.
+# Nothing by default; each job asks for exactly what it uses.
 permissions: {}
 
 concurrency:
   group: calver-publish
   cancel-in-progress: false
 
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  # Trusted publishing (OIDC) needs npm 11.5.1 or newer. Exact version: this npm runs in the
+  # job that can mint a publish token.
+  NPM_VERSION: "12.2.3"
+
 jobs:
-  publish:
+  # Plans the release, installs, builds, packs and tests with no write permissions. Everything
+  # that runs dependency or repo code lives here; the jobs below only consume its tarball.
+  build:
     # Never publishes from a PR or a fork: a manual run must be on main, and a CI-triggered run
     # must come from a successful push to main in this repository (not a pull_request run, and
     # not a fork whose branch happens to be called main).
@@ -28,28 +36,33 @@ jobs:
         && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
-      contents: write # push the release tag and create the GitHub release
-      id-token: write # npm trusted publishing (OIDC) and provenance
-    timeout-minutes: 25
-    env:
-      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      contents: read
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.result.outputs.publish }}
+      tag: ${{ steps.calver.outputs.next_tag }}
+      version: ${{ steps.calver.outputs.next_version }}
+      node_version: ${{ steps.node.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
           cache: npm
 
-      # Trusted publishing (OIDC) needs npm 11.5.1 or newer; pinned to the 12.x major.
+      - name: Read Node version
+        id: node
+        run: echo "version=$(tr -d '[:space:]' < .nvmrc)" >> "$GITHUB_OUTPUT"
+
       - name: Install npm
-        run: npm install -g npm@12
+        run: npm install -g "npm@${NPM_VERSION}"
 
       - name: Plan CalVer release
         id: calver
@@ -85,61 +98,128 @@ jobs:
           fi
           echo "skip_publish=false" >> "$GITHUB_OUTPUT"
 
+      - name: Decide
+        id: result
+        env:
+          PUBLISH: >-
+            ${{ steps.calver.outputs.has_changes == 'true'
+              && steps.tag_guard.outputs.skip_publish == 'false'
+              && steps.npm_guard.outputs.skip_publish == 'false' }}
+        run: echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
       - name: Apply version for publish
-        if: >-
-          steps.calver.outputs.has_changes == 'true'
-          && steps.tag_guard.outputs.skip_publish == 'false'
-          && steps.npm_guard.outputs.skip_publish == 'false'
+        if: steps.result.outputs.publish == 'true'
         run: node scripts/release-calver.mjs --apply --notes-file release-notes.md
 
-      - name: Install, build, and test
-        if: >-
-          steps.calver.outputs.has_changes == 'true'
-          && steps.tag_guard.outputs.skip_publish == 'false'
-          && steps.npm_guard.outputs.skip_publish == 'false'
+      - name: Install and build
+        if: steps.result.outputs.publish == 'true'
         run: |
           npm ci
           npm run build
-          npm test
+
+      # Packed and uploaded before the tests run, so test code can't change what gets published.
+      - name: Pack
+        if: steps.result.outputs.publish == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          npm pack --pack-destination "$RUNNER_TEMP/release"
+          cp release-notes.md "$RUNNER_TEMP/release/"
+          ls -l "$RUNNER_TEMP/release"
+
+      - name: Upload the package and release notes
+        if: steps.result.outputs.publish == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          retention-days: 1
+          if-no-files-found: error
+          # Re-running a failed build in the same run uploads this name again.
+          overwrite: true
+
+      - name: Test
+        if: steps.result.outputs.publish == 'true'
+        run: npm test
+
+  # Holds the npm publish right (OIDC). No checkout, no install, no repo scripts: it only
+  # publishes the tarball the build job packed and tested.
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    timeout-minutes: 10
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ needs.build.outputs.node_version }}
+          registry-url: https://registry.npmjs.org
+
+      - name: Install npm
+        run: npm install -g "npm@${NPM_VERSION}"
+
+      - name: Download the package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - name: Check the package version
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tgz="$RUNNER_TEMP/release/outboundsync-${VERSION}.tgz"
+          test -f "$tgz"
+          packed="$(tar -xzOf "$tgz" package/package.json | jq -r '.name + "@" + .version')"
+          if [ "$packed" != "outboundsync@${VERSION}" ]; then
+            echo "::error title=Package mismatch::tarball is $packed, expected outboundsync@${VERSION}"
+            exit 1
+          fi
 
       - name: Publish to npm
-        if: >-
-          steps.calver.outputs.has_changes == 'true'
-          && steps.tag_guard.outputs.skip_publish == 'false'
-          && steps.npm_guard.outputs.skip_publish == 'false'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         # No token: npm trusts this workflow via the package's Trusted Publisher setting.
-        run: npm publish --provenance --access public
+        run: npm publish "$RUNNER_TEMP/release/outboundsync-${VERSION}.tgz" --provenance --access public
+
+  # Pushes the release tag and creates the GitHub release. The only job with git write access;
+  # it runs no npm and no repo scripts.
+  release:
+    needs: [build, publish]
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release tag and create the GitHub release
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+
+      - name: Download the release notes
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
 
       - name: Configure git
-        if: >-
-          steps.calver.outputs.has_changes == 'true'
-          && steps.tag_guard.outputs.skip_publish == 'false'
-          && steps.npm_guard.outputs.skip_publish == 'false'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Create and push tag
-        id: tag
-        if: >-
-          steps.calver.outputs.has_changes == 'true'
-          && steps.tag_guard.outputs.skip_publish == 'false'
-          && steps.npm_guard.outputs.skip_publish == 'false'
         env:
-          TAG: ${{ steps.calver.outputs.next_tag }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           git tag -a "$TAG" -m "Release $TAG" "$RELEASE_SHA"
           git push origin "refs/tags/$TAG"
-          echo "created=true" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub release
-        if: >-
-          steps.calver.outputs.has_changes == 'true'
-          && steps.tag_guard.outputs.skip_publish == 'false'
-          && steps.npm_guard.outputs.skip_publish == 'false'
-          && steps.tag.outputs.created == 'true'
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          tag_name: ${{ steps.calver.outputs.next_tag }}
-          name: ${{ steps.calver.outputs.next_tag }}
-          body_path: release-notes.md
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: ${{ needs.build.outputs.tag }}
+          body_path: ${{ runner.temp }}/release/release-notes.md
