@@ -188,7 +188,7 @@ Every merge to `main` that passes CI publishes a new version to npm automaticall
 
 Versions are CalVer in npm-safe semver form, `YYYY.M.DDNN`: UTC date, month without a leading zero, and the day times 100 plus a counter. `2026.11.1700` is the first release on 2026-11-17 and `2026.11.1701` the second. Git tags are `v` plus the version.
 
-`package.json` on `main` stays at `0.0.0-dev`. After [CI](.github/workflows/ci.yml) passes on a push to `main`, [publish.yml](.github/workflows/publish.yml) plans the next version, skips if there are no new commits since the last tag, builds and tests, runs `npm publish --provenance`, then pushes the tag and creates the GitHub release. It never runs for pull requests or forks. Preview the next version locally:
+`package.json` on `main` stays at `0.0.0-dev`. After [CI](.github/workflows/ci.yml) passes on a push to `main`, [publish.yml](.github/workflows/publish.yml) plans the next version, skips if there are no new commits since the last tag, and builds, packs and tests in a job with no write access. A second job, the only one that can publish, runs `npm publish --provenance` on that tarball without checking out or running repo code. A third pushes the tag and creates the GitHub release. It never runs for pull requests or forks. Preview the next version locally:
 
 ```bash
 npm run release:preview
