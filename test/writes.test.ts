@@ -42,6 +42,14 @@ describe("writes", () => {
 		}
 	});
 
+	it("gates every non-GET command in the built registry with a non-empty confirm", () => {
+		for (const command of REGISTRY) {
+			if (command.method === "GET") continue;
+			const confirm = "confirm" in command ? command.confirm : undefined;
+			assert.ok(typeof confirm === "string" && confirm.trim().length > 0, `${command.id} (${command.method}) has no --yes gate`);
+		}
+	});
+
 	for (const argv of gated) {
 		it(`requires --yes for ${argv.join(" ")} and does not fetch`, async () => {
 			const result = await run({ argv });

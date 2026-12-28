@@ -348,18 +348,19 @@ function echoInput(row: OutreachInput): OutreachInput {
 	return input;
 }
 
-function collectSecrets(io: CliIo, flags?: FlagMap): string[] {
+function collectSecrets(io: CliIo): string[] {
 	const secrets: string[] = [];
 	const push = (value: string | undefined) => {
 		const trimmed = value?.trim();
 		if (trimmed) secrets.push(trimmed);
 	};
 	push(typeof io.env[TOKEN_ENV] === "string" ? io.env[TOKEN_ENV] : undefined);
-	if (typeof flags?.token === "string") push(flags.token);
+	// parseArgv reads -token and --token the same way, so both spellings must be scrubbed.
 	for (let index = 0; index < io.argv.length; index++) {
 		const arg = io.argv[index] ?? "";
-		if (arg === "--token") push(io.argv[index + 1]);
+		if (arg === "--token" || arg === "-token") push(io.argv[index + 1]);
 		else if (arg.startsWith("--token=")) push(arg.slice("--token=".length));
+		else if (arg.startsWith("-token=")) push(arg.slice("-token=".length));
 	}
 	return secrets;
 }
