@@ -72,6 +72,12 @@ describe('publish workflow', () => {
 		}
 	});
 
+	it('lets a failed release job be re-run after the tag was pushed', () => {
+		const release = jobs.get('release') ?? '';
+		const check = release.indexOf('git ls-remote origin');
+		assert.ok(check >= 0 && check < release.indexOf('git push origin'), 'pushing an existing tag fails; look for it first');
+	});
+
 	it('pins npm to an exact version', () => {
 		const pinned = /^\s+NPM_VERSION:\s*["']?([^"'\s]+)["']?\s*$/m.exec(workflow)?.[1];
 		const installs = [...workflow.matchAll(/npm install -g "?npm@([^"\s]+)"?/g)].map((m) => m[1]);
