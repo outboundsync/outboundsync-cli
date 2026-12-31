@@ -164,7 +164,12 @@ export const REGISTRY = [
 		path: "/sources/{sourceId}/syncs",
 		args: [integerArg("sourceId")],
 		flags: [
-			enumQuery("status", "status", ["success", "warning", "error"], "Filter by sync status."),
+			enumQuery(
+				"status",
+				"status",
+				["success", "warning", "error", "held"],
+				"Filter by sync status. error does not include held syncs; use held for those.",
+			),
 			integerQuery("connection-id", "connectionId", "Filter by connection."),
 		],
 		dateRange: "required",
@@ -185,8 +190,8 @@ export const REGISTRY = [
 		scope: "write",
 		auth: true,
 		confirm:
-			"Re-queues every recorded error from the last 30 days for this source, once per source per 24 hours. Re-run with --yes.",
-		help: "Bulk-retry failed HubSpot and Salesforce syncs for one source. Requires --yes and the write scope.",
+			"Re-queues recorded errors and held syncs from the last 30 days for this source, once per source per 24 hours. Re-run with --yes.",
+		help: "Bulk-retry failed and held HubSpot and Salesforce syncs for one source. Requires --yes and the write scope.",
 	}),
 	cmd({
 		id: "contacts.outreach",
@@ -249,7 +254,12 @@ export const REGISTRY = [
 		path: "/syncs",
 		args: [],
 		flags: [
-			enumQuery("status", "status", ["success", "warning", "error"], "Filter by sync status."),
+			enumQuery(
+				"status",
+				"status",
+				["success", "warning", "error", "held"],
+				"Filter by sync status. error does not include held syncs; use held for those.",
+			),
 			integerQuery("source-id", "sourceId", "Filter by source."),
 			integerQuery("connection-id", "connectionId", "Filter by connection."),
 		],
@@ -296,8 +306,9 @@ export const REGISTRY = [
 		flags: [],
 		scope: "write",
 		auth: true,
-		confirm: "Re-queues this failed sync to the CRM. Re-run with --yes.",
-		help: "Re-queue one failed HubSpot or Salesforce sync. Requires --yes and the write scope.",
+		confirm:
+			"Re-queues this error or held sync to the CRM. A held sync can be retried once CRM sync is back on for its source. Re-run with --yes.",
+		help: "Re-queue one HubSpot or Salesforce sync whose status is error or held. Requires --yes and the write scope.",
 	}),
 	cmd({
 		id: "destinations.list",
