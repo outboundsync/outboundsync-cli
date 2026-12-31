@@ -9,11 +9,11 @@ The workflow tells you the mode in its message:
 - **update**: `api-sync/openapi.snapshot.json` is the spec the CLI was last synced to. Compare it with the live spec.
 - **bootstrap**: there is no snapshot yet. Audit every command (route, flags, body fields, enums, help text) against the whole live spec and fix any drift.
 
-The live spec, canonicalised with `jq -S .`, is at `$RUNNER_TEMP/openapi.live.json`, with a copy at `api-sync/openapi.live.json` in the working tree. Both files are read-only for you. `API_SYNC_SPEC` is set to `api-sync/openapi.live.json`, so `test/contract.test.ts` and the coverage check compare the registry with the live spec while you work. Useful commands:
+You have no shell: you can only read files and edit the ones listed under "What to update". The workflow prepared these for you (it deletes them after you finish):
 
-- List operations: `jq -r '.paths | to_entries[] | .key as $p | .value | to_entries[] | select(.key != "parameters") | "\(.key | ascii_upcase) \($p) \(.value.operationId)"' api-sync/openapi.live.json`
-- In update mode, `diff <(jq ... api-sync/openapi.snapshot.json) <(jq ... api-sync/openapi.live.json)` for any `jq` filter (operations, a parameter list, a request schema under `.components.schemas`, an enum).
-- The coverage check, which lists missing and stale commands and ungated writes: `npm run check:api-coverage`
+- `api-sync/openapi.live.json`: the live spec, canonicalised with `jq -S .`. This is the source of truth.
+- `api-sync/openapi.diff` (update mode only): the diff from `api-sync/openapi.snapshot.json` to the live spec.
+- `api-sync/coverage.txt`: what the coverage check says about today's commands against the live spec (missing and stale commands, ungated writes). Fix everything it lists.
 
 ## Scope
 
@@ -51,9 +51,9 @@ If a new operation needs a capability the registry can't express (for example a 
 
 - **The spec can be wrong.** Never delete a specific fact from help text, `confirm` messages or the README (a limit, default, maximum, scope requirement, rate limit, retry window or status code) just because the spec does not mention it. When the CLI and the spec disagree on a fact that the spec diff did not change (in bootstrap mode, every fact), keep the CLI text as it is and list the conflict in your summary under `Spec conflicts to check:` (what the CLI says, what the spec says, and where). Change such a fact only when the snapshot diff itself changed it.
 - Read `README.md` first and follow it. Describe only what the spec says. Never invent endpoints, parameters, fields, flags, enum values or limits.
-- Never edit `commands.json` by hand. It is generated from `src/registry.ts`: when `npm test` reports it out of date, run `npm run commands:json`. A later step regenerates it anyway and reverts any other change to it.
+- Never edit `commands.json` by hand. It is generated from `src/registry.ts`; a later step regenerates it and reverts any other change to it.
 - Never add runtime dependencies. Don't edit `package.json` (its `version`, `bin`, `files`, `publishConfig`, scripts or anything else), `package-lock.json`, `.github/`, `api-sync/`, `scripts/`, `.nvmrc`, `tsconfig.json` or `tsup.config.ts`.
 - If the diff only touches descriptions or response schemas that the CLI doesn't use, change nothing.
 - Don't commit, push, create branches or open pull requests.
-- When you're done, run `npm run typecheck`, `npm test` and `npm run check:api-coverage`, and fix anything they report in the files you may edit.
+- The workflow runs the typecheck, tests and coverage check after you finish and puts the results in the pull request. Before you end, re-read your edits against the spec, the types they use and the tests that cover them.
 - End your last message with a line that starts `Summary:`, followed by a short plain-text summary: which commands you added, changed or removed and why, breaking changes, any `Spec conflicts to check:`, anything you chose not to do, and anything a human should check. The workflow puts it in the pull request.

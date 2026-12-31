@@ -22,7 +22,9 @@
 //   2. every command targets an operation in the spec, and not a discovery or
 //      excluded one;
 //   3. every write command (any method but GET) has `confirm`, so it does
-//      nothing without --yes;
+//      nothing without --yes. This reads source text, so a `confirm:` line
+//      inside another string can fool it; test/writes.test.ts checks the
+//      built REGISTRY's confirm values and is the gate;
 //   4. every exclusion still names an operation in the spec.
 // With no snapshot the check skips with a notice and exits 0.
 //

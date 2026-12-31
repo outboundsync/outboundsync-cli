@@ -60,6 +60,27 @@ describe("api key transport", () => {
 		assert.doesNotMatch(result.stderr + result.stdout, new RegExp(TOKEN));
 	});
 
+	const FLAG_TOKEN = "osapi_flag_secret_value";
+	for (const argv of [
+		["--token", FLAG_TOKEN],
+		[`--token=${FLAG_TOKEN}`],
+		["-token", FLAG_TOKEN],
+		[`-token=${FLAG_TOKEN}`],
+	]) {
+		const label = argv.length === 2 ? `${argv[0]} X` : `${argv[0]?.split("=")[0]}=X`;
+		it(`redacts a key passed as ${label} when the server echoes it`, async () => {
+			for (const response of [
+				{ status: 401, body: { message: `bad key ${FLAG_TOKEN}` } },
+				{ status: 200, body: { apiKey: FLAG_TOKEN } },
+			]) {
+				const result = await run({ argv: ["me", ...argv], env: {}, responses: [response] });
+				assert.equal(result.calls[0]?.headers.Authorization, `Bearer ${FLAG_TOKEN}`);
+				assert.match(result.stderr + result.stdout, /\[redacted\]/);
+				assert.doesNotMatch(result.stderr + result.stdout, new RegExp(FLAG_TOKEN));
+			}
+		});
+	}
+
 	it("rejects dot-segment ids that would resolve to another route", async () => {
 		for (const id of [".", ".."]) {
 			const result = await run({ argv: ["webhooks", "delete", id, "--yes"] });

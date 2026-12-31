@@ -11,8 +11,8 @@ const ROOT = new URL("../", import.meta.url);
 const SNAPSHOT = new URL("api-sync/openapi.snapshot.json", ROOT);
 
 /**
- * The spec to check against: API_SYNC_SPEC (set by the API sync workflow while
- * its agent works against the live spec), then the synced snapshot.
+ * The spec to check against: API_SYNC_SPEC (to check another
+ * copy of the spec), then the synced snapshot.
  */
 function loadSpec(): { source: string; doc: { paths: Record<string, Record<string, unknown>> } } {
 	const override = process.env.API_SYNC_SPEC;
