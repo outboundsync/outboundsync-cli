@@ -590,7 +590,7 @@
     {
       "id": "sources.retry-syncs",
       "usage": "outboundsync sources retry-syncs <sourceId>",
-      "summary": "Bulk-retry failed HubSpot and Salesforce syncs for one source. Requires --yes and the write scope.",
+      "summary": "Bulk-retry failed and held HubSpot and Salesforce syncs for one source. Requires --yes and the write scope.",
       "method": "POST",
       "path": "/api/v1/sources/{sourceId}/syncs/retry",
       "flags": [
@@ -612,12 +612,13 @@
       "flags": [
         {
           "name": "status",
-          "help": "Filter by sync status.",
+          "help": "Filter by sync status. error does not include held syncs; use held for those.",
           "required": false,
           "values": [
             "success",
             "warning",
-            "error"
+            "error",
+            "held"
           ]
         },
         {
@@ -688,12 +689,13 @@
       "flags": [
         {
           "name": "status",
-          "help": "Filter by sync status.",
+          "help": "Filter by sync status. error does not include held syncs; use held for those.",
           "required": false,
           "values": [
             "success",
             "warning",
-            "error"
+            "error",
+            "held"
           ]
         },
         {
@@ -794,7 +796,7 @@
     {
       "id": "syncs.retry",
       "usage": "outboundsync syncs retry <id>",
-      "summary": "Re-queue one failed HubSpot or Salesforce sync. Requires --yes and the write scope.",
+      "summary": "Re-queue one HubSpot or Salesforce sync whose status is error or held. Requires --yes and the write scope.",
       "method": "POST",
       "path": "/api/v1/syncs/{id}/retry",
       "flags": [

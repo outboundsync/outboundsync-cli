@@ -121,8 +121,8 @@ outboundsync events list --type sync.failed --delivered false
 
 Every command that needs the `write` scope exits 1 without calling the API unless you pass `--yes`, and says what it would do:
 
-- `syncs retry` re-queues one failed HubSpot or Salesforce sync.
-- `sources retry-syncs` re-queues every recorded error from the last 30 days for that source. The API allows one bulk retry per source per 24 hours; retry one sync with `syncs retry` first to check the fix.
+- `syncs retry` re-queues one HubSpot or Salesforce sync whose status is error or held. A held sync can be retried once CRM sync is back on for its source.
+- `sources retry-syncs` re-queues recorded errors and held syncs from the last 30 days for that source. The API allows one bulk retry per source per 24 hours; retry one sync with `syncs retry` first to check the fix.
 - `destinations replay` and `webhooks replay` send a delivery to its URL again.
 - `blocklists pause` stops fetching and pushing a list (it does not clear the list in the sequencer). `blocklists resync` enables it and queues a full reload from the CRM.
 - `webhooks create`, `update`, `delete`, `rotate-secret`, and `test` manage platform webhook endpoints. `delete` is a soft delete that the API cannot undo. `rotate-secret` stops the old secret verifying at once.

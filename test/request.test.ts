@@ -183,6 +183,29 @@ describe("requests", () => {
 		assert.doesNotMatch(failed.stderr, /teammate%40acme.com/);
 	});
 
+	it("sends held as a sync status filter", async () => {
+		const listed = await run({
+			argv: ["syncs", "list", "--since", "24h", "--status", "held"],
+			responses: [{ status: 200, body: { data: [], hasMore: false, nextCursor: null } }],
+		});
+		assert.equal(listed.code, 0);
+		assert.equal(listed.calls[0]?.method, "GET");
+		assert.equal(new URL(listed.calls[0]?.url ?? "").pathname, "/api/v1/syncs");
+		assert.equal(new URL(listed.calls[0]?.url ?? "").searchParams.get("status"), "held");
+		const source = await run({
+			argv: ["sources", "syncs", "42", "--since", "24h", "--status", "held"],
+			responses: [{ status: 200, body: { data: [], hasMore: false, nextCursor: null } }],
+		});
+		assert.equal(source.code, 0);
+		assert.equal(source.calls[0]?.method, "GET");
+		assert.equal(new URL(source.calls[0]?.url ?? "").pathname, "/api/v1/sources/42/syncs");
+		assert.equal(new URL(source.calls[0]?.url ?? "").searchParams.get("status"), "held");
+		const rejected = await run({ argv: ["syncs", "list", "--since", "24h", "--status", "paused"] });
+		assert.equal(rejected.code, 1);
+		assert.equal(rejected.calls.length, 0);
+		assert.match(rejected.stderr, /--status must be success\|warning\|error\|held/);
+	});
+
 	it("sends delivered and webhook status as strings", async () => {
 		const events = await run({
 			argv: ["events", "list", "--type", "sync.failed", "--delivered", "false"],
